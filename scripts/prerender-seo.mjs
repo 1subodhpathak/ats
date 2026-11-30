@@ -16,8 +16,8 @@ const escapeHtml = (value = '') => String(value)
 
 const escapeJson = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 
-const pageTitle = 'Free ATS Resume Checker | Online Resume Score & Keyword Match - CareerSense';
-const pageDescription = 'Check your ATS resume score for free with CareerSense. Scan resume formatting, compare against job descriptions, detect missing keywords, and pass recruiter ATS filters.';
+const pageTitle = 'Free ATS Resume Checker & Score Test | CareerSense';
+const pageDescription = 'Check your ATS resume score for free with CareerSense. Scan formatting, match job description keywords, and pass recruiter ATS filters.';
 
 const schema = {
   '@context': 'https://schema.org',
@@ -142,7 +142,7 @@ const prerenderBody = `
       <!-- EXACT PRODUCTION HERO SECTION -->
       <section class="relative isolate overflow-hidden border-b border-[#DDD8CF] bg-[#F8F3EA]">
         <!-- HERO BACKGROUND IMAGE -->
-        <img src="/hero.png" alt="" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />
+        <img src="/hero.png" alt="CareerSense ATS Resume Checker Workspace" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />
         <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(250,247,240,.985)_0%,rgba(250,247,240,.96)_26%,rgba(250,247,240,.79)_40%,rgba(250,247,240,.32)_55%,rgba(250,247,240,.07)_70%,rgba(250,247,240,0)_100%)]"></div>
         <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,.08),transparent_34%,rgba(248,243,234,.10))]"></div>
 
@@ -319,10 +319,10 @@ const prerenderBody = `
               </p>
               <div class="flex items-center justify-center xl:justify-start gap-2">
                 <div class="flex -space-x-2">
-                  <img src="/testimonials/aarav.png" alt="" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
-                  <img src="/testimonials/meera.png" alt="" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
-                  <img src="/testimonials/aditya.png" alt="" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
-                  <img src="/testimonials/kavya.png" alt="" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
+                  <img src="/testimonials/aarav.png" alt="Aarav, CareerSense user" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
+                  <img src="/testimonials/meera.png" alt="Meera, CareerSense user" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
+                  <img src="/testimonials/aditya.png" alt="Aditya, CareerSense user" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
+                  <img src="/testimonials/kavya.png" alt="Kavya, CareerSense user" class="h-7 w-7 rounded-full border-2 border-[#fbfaf7] object-cover" />
                 </div>
                 <span class="text-xs font-bold text-[#56768A]">&rarr;</span>
               </div>
