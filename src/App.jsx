@@ -3,6 +3,7 @@ import { BrowserRouter } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 
 import AppRoutes from "./routes/AppRoutes";
+import PageVisitTracker from "./components/common/PageVisitTracker";
 
 function AuthStoreSynchronizer() {
   const { getToken, userId, isLoaded } = useAuth();
@@ -26,6 +27,7 @@ function App() {
       }}
     >
       <AuthStoreSynchronizer />
+      <PageVisitTracker site="ats" />
       <AppRoutes />
     </BrowserRouter>
   );
