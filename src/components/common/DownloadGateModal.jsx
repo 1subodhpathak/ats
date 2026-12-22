@@ -1,8 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, Download, ShieldCheck, Zap, ArrowUpRight, ArrowRight } from "lucide-react";
 import { SignInButton } from "@clerk/clerk-react";
 import { loadRazorpaySdk, createPassOrder, verifyPassPayment } from "../../services/downloadGateService";
+
+const getTimezoneCurrencyFallback = () => {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    return tz === "Asia/Kolkata" || tz === "Asia/Calcutta" ? "INR" : "USD";
+  } catch {
+    return "INR";
+  }
+};
 
 export default function DownloadGateModal({
   isOpen,
@@ -16,11 +25,78 @@ export default function DownloadGateModal({
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const hasManualCurrencyRef = useRef(false);
+  const [currency, setCurrency] = useState(getTimezoneCurrencyFallback);
+  const [detectingCurrency, setDetectingCurrency] = useState(true);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let isCancelled = false;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+    if (!hasManualCurrencyRef.current) {
+      setDetectingCurrency(true);
+    }
+
+    const fetchCountry = async (url, pick) => {
+      const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const code = String(pick(data) || "").trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(code)) throw new Error("Invalid country code");
+      return code;
+    };
+
+    const detectCountryCurrency = async () => {
+      let countryCode = "";
+      try {
+        countryCode = await Promise.any([
+          fetchCountry("https://ipwho.is/", (d) => d?.country_code),
+          fetchCountry("https://get.geojs.io/v1/ip/country.json", (d) => d?.country),
+          fetchCountry("https://api.country.is/", (d) => d?.country),
+        ]);
+      } catch {
+        // Keep timezone fallback if all geo lookups fail
+      }
+
+      if (!isCancelled && countryCode && !hasManualCurrencyRef.current) {
+        setCurrency(countryCode === "IN" ? "INR" : "USD");
+      }
+      if (!isCancelled) {
+        setDetectingCurrency(false);
+      }
+    };
+
+    detectCountryCurrency();
+    return () => {
+      isCancelled = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handlePayRupee = async () => {
-    if (!clerkUser) return;
+  const isUSD = currency === "USD";
+  const priceLabel = isUSD ? "$1" : "₹8";
+
+  const handleCurrencyChange = (nextCurrency) => {
+    hasManualCurrencyRef.current = true;
+    setDetectingCurrency(false);
+    setCurrency(nextCurrency);
+    setError(null);
+  };
+
+  const renderBlurredPrice = () => (
+    <span
+      aria-label="Loading price"
+      className="inline-block w-6 h-3.5 rounded bg-white/40 blur-[3px] animate-pulse align-middle"
+    />
+  );
+
+  const handlePay = async () => {
+    if (!clerkUser || detectingCurrency) return;
     setLoading(true);
     setError(null);
 
@@ -32,9 +108,9 @@ export default function DownloadGateModal({
         return;
       }
 
-      const orderData = await createPassOrder(clerkUser.id, resourceType, resourceId);
+      const orderData = await createPassOrder(clerkUser.id, resourceType, resourceId, currency);
       if (!orderData.success || !orderData.orderId) {
-        setError(orderData.message || "Failed to initialize ₹1 download pass order.");
+        setError(orderData.message || `Failed to initialize ${priceLabel} download pass order.`);
         setLoading(false);
         return;
       }
@@ -42,9 +118,9 @@ export default function DownloadGateModal({
       const options = {
         key: orderData.keyId,
         amount: orderData.amount,
-        currency: orderData.currency || "INR",
+        currency: orderData.currency || currency,
         name: "CareerSense ATS",
-        description: `₹1 ${actionType === "view" ? "Access Pass" : "Download Pass"} - ${resourceName}`,
+        description: `${priceLabel} ${actionType === "view" ? "Access Pass" : "Download Pass"} - ${resourceName}`,
         order_id: orderData.orderId,
         prefill: {
           name: clerkUser.fullName || clerkUser.firstName || "",
@@ -60,6 +136,7 @@ export default function DownloadGateModal({
               clerkId: clerkUser.id,
               resourceType,
               resourceId,
+              currency: orderData.currency || currency,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
@@ -83,7 +160,7 @@ export default function DownloadGateModal({
             }
           } catch (vErr) {
             console.error("[Download Pass Verification Error]:", vErr);
-            setError("Error verifying ₹1 download pass.");
+            setError(`Error verifying ${priceLabel} download pass.`);
             setLoading(false);
           }
         },
@@ -98,7 +175,7 @@ export default function DownloadGateModal({
       rzp.open();
     } catch (err) {
       console.error("[Download pass error]:", err);
-      setError("Failed to initiate ₹1 download pass.");
+      setError(`Failed to initiate ${priceLabel} download pass.`);
       setLoading(false);
     }
   };
@@ -145,6 +222,56 @@ export default function DownloadGateModal({
           </div>
         </div>
 
+        <div className="mx-auto mt-5 grid max-w-[260px] grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => handleCurrencyChange("INR")}
+            className={`flex items-center justify-center gap-2 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer ${
+              !detectingCurrency && currency === "INR"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16" className="h-3.5 w-5 shrink-0 rounded-[2px] border border-slate-200/80" aria-hidden="true">
+              <rect width="24" height="5.33" y="0" fill="#FF9933" />
+              <rect width="24" height="5.34" y="5.33" fill="#FFFFFF" />
+              <rect width="24" height="5.33" y="10.67" fill="#138808" />
+              <circle cx="12" cy="8" r="1.8" fill="none" stroke="#000080" strokeWidth="0.7" />
+            </svg>
+            <span>INR</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCurrencyChange("USD")}
+            className={`flex items-center justify-center gap-2 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer ${
+              !detectingCurrency && currency === "USD"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16" className="h-3.5 w-5 shrink-0 rounded-[2px] border border-slate-200/80" aria-hidden="true">
+              <rect width="24" height="16" fill="#FFFFFF" />
+              <rect width="24" height="1.23" y="0" fill="#B22234" />
+              <rect width="24" height="1.23" y="2.46" fill="#B22234" />
+              <rect width="24" height="1.23" y="4.92" fill="#B22234" />
+              <rect width="24" height="1.23" y="7.38" fill="#B22234" />
+              <rect width="24" height="1.23" y="9.84" fill="#B22234" />
+              <rect width="24" height="1.23" y="12.30" fill="#B22234" />
+              <rect width="24" height="1.24" y="14.76" fill="#B22234" />
+              <rect width="10.5" height="8.6" x="0" y="0" fill="#3C3B6E" />
+              <circle cx="2.5" cy="2.2" r="0.6" fill="#FFFFFF" />
+              <circle cx="5.2" cy="2.2" r="0.6" fill="#FFFFFF" />
+              <circle cx="7.9" cy="2.2" r="0.6" fill="#FFFFFF" />
+              <circle cx="3.8" cy="4.3" r="0.6" fill="#FFFFFF" />
+              <circle cx="6.6" cy="4.3" r="0.6" fill="#FFFFFF" />
+              <circle cx="2.5" cy="6.4" r="0.6" fill="#FFFFFF" />
+              <circle cx="5.2" cy="6.4" r="0.6" fill="#FFFFFF" />
+              <circle cx="7.9" cy="6.4" r="0.6" fill="#FFFFFF" />
+            </svg>
+            <span>USD</span>
+          </button>
+        </div>
+
         {error && (
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-center text-xs font-semibold text-rose-700">
             {error}
@@ -165,20 +292,31 @@ export default function DownloadGateModal({
             <SignInButton mode="modal">
               <button
                 type="button"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B3B59] px-6 py-2.5 text-xs font-bold text-white shadow-md hover:bg-[#124b6e] transition"
+                disabled={detectingCurrency}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B3B59] px-6 py-2.5 text-xs font-bold text-white shadow-md hover:bg-[#124b6e] transition disabled:opacity-60"
               >
-                <span>Sign In to Pay ₹1 & {actionType === "view" ? "View" : "Download"}</span>
+                <span>
+                  Sign In to Pay {detectingCurrency ? renderBlurredPrice() : priceLabel} & {actionType === "view" ? "View" : "Download"}
+                </span>
                 <ArrowUpRight className="h-4 w-4" />
               </button>
             </SignInButton>
           ) : (
             <button
               type="button"
-              onClick={handlePayRupee}
-              disabled={loading}
+              onClick={handlePay}
+              disabled={loading || detectingCurrency}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0B3B59] to-[#0A64F4] px-6 py-2.5 text-xs font-bold text-white shadow-md hover:brightness-110 active:scale-95 transition disabled:opacity-60"
             >
-              <span>{loading ? "Opening Checkout..." : `Pay ₹1 & ${actionType === "view" ? "View" : "Download"}`}</span>
+              <span>
+                {loading ? (
+                  "Opening Checkout..."
+                ) : (
+                  <>
+                    Pay {detectingCurrency ? renderBlurredPrice() : priceLabel} & {actionType === "view" ? "View" : "Download"}
+                  </>
+                )}
+              </span>
               <ArrowUpRight className="h-4 w-4" />
             </button>
           )}
